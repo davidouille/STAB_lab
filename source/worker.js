@@ -36,7 +36,7 @@ async function analyse(input,track,W,H){
  const src=new Float32Array(480),dst=new Float32Array(480),ok=new Uint8Array(240)
  const duration=await input.computeDuration()
  j.fast_corners.set_threshold(13)
- for await(let {canvas,timestamp} of sink.canvases()){
+ for await(let {canvas,timestamp} of sink.canvases(start,end)){
   let data=canvas.getContext('2d').getImageData(0,0,w,h).data
   j.imgproc.grayscale(data,w,h,next.data[0])
   next.build(next.data[0],true)
@@ -63,7 +63,7 @@ async function analyse(input,track,W,H){
   }
   path.push([timestamp,x/ratio,y/ratio,r,z])
   ;[prev,next]=[next,prev]
-  if(path.length%5===1)postMessage({progress:timestamp/duration})
+  if(path.length%5===1)postMessage({progress:(timestamp-start)/(end-start)})
  }
  if(path.length<2||lost===path.length-1)throw Error('Suivi impossible. Essaie un plan plus texturé.')
  postMessage({path,lost,W,H})
@@ -73,7 +73,7 @@ async function render(input,track,W,H,frames){
  const audio=await input.getPrimaryAudioTrack()
  let i=0
  function process(sample){
-  while(i+1<frames.length&&sample.timestamp>(frames[i][0]+frames[i+1][0])/2)i++
+  while(i+1<frames.length&&sample.timestamp+start>(frames[i][0]+frames[i+1][0])/2)i++
   const [,a,b,x,y]=frames[i]
   ctx.resetTransform();ctx.fillStyle='black';ctx.fillRect(0,0,W,H)
   ctx.setTransform(a,b,-b,a,W/2+x,H/2+y)
@@ -83,7 +83,7 @@ async function render(input,track,W,H,frames){
  for(let ext of ['mp4','webm']){
   let target=new BufferTarget()
   let output=new Output({target,format:ext==='mp4'?new Mp4OutputFormat():new WebMOutputFormat()})
-  const c=await Conversion.init({input,output,video:{process,allowTransformationMetadata:false,codec:ext==='mp4'?'avc':'vp9',bitrate:QUALITY_HIGH}})
+  const c=await Conversion.init({input,output,trim:{start,end},video:{process,allowTransformationMetadata:false,codec:ext==='mp4'?'avc':'vp9',bitrate:QUALITY_HIGH}})
   if(!c.isValid||!c.utilizedTracks.includes(track)||audio&&!c.utilizedTracks.includes(audio))continue
   c.onProgress=progress=>postMessage({progress})
   await c.execute()
@@ -91,7 +91,9 @@ async function render(input,track,W,H,frames){
  }
  throw Error('Encodage vidéo ou audio indisponible dans ce navigateur.')
 }
-onmessage=async({data:{file,frames}})=>{
+let start,end
+onmessage=async({data})=>{
+ const {file,frames}=data;start=data.start;end=data.end
  try{
   const input=new Input({source:new BlobSource(file),formats:ALL_FORMATS})
   const t=await input.getPrimaryVideoTrack()

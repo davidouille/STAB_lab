@@ -55,13 +55,14 @@ function draw(time=v.currentTime){
  $('clock').textContent=Math.floor(time/60)+':'+String(Math.floor(time%60)).padStart(2,'0')
 }
 function stop(){
+ clearTimeout(watch);$('trim').inert=false
  worker?.terminate();worker=null;busy=false
  $('bar').hidden=$('cancel').hidden=true
  document.querySelector('.panel').inert=false
  $('replace').disabled=false;$('save').disabled=!frames
 }
 function run(exporting){
- v.pause();busy=true;$('save').disabled=true
+ v.pause();$('trim').inert=true;busy=true;$('save').disabled=true
  $('replace').disabled=true
  document.querySelector('.panel').inert=exporting
  $('bar').hidden=$('cancel').hidden=false;$('bar').value=0
@@ -71,45 +72,110 @@ function run(exporting){
  try{
  worker=new Worker(window.engineURL||'engine.js')
  worker.onerror=e=>fail(e.message||'Utilise la version autonome ou HTTPS.')
+ const arm=()=>{clearTimeout(watch);watch=setTimeout(()=>fail('Aucune progression depuis 45 s. Essaie un extrait plus court.'),45000)}
+ arm()
  worker.onmessage=({data:d})=>{
+  arm()
   if(d.error)return fail(d.error)
   if('progress'in d){$('bar').value=d.progress;message(title+' · '+Math.round(100*d.progress)+' %');return}
   stop()
   if(d.path){track=d;$('ab').disabled=false;refresh();return}
   url=URL.createObjectURL(new Blob([d.buffer],{type:'video/'+d.ext}))
-  const link=$('download');link.href=url;link.download='STAB_v001.'+d.ext
+  const link=$('download');link.href=url;link.download='STAB_v002.'+d.ext
   link.hidden=false;$('save').hidden=true
   message('Export prêt · '+d.ext.toUpperCase()+' · '+(d.buffer.byteLength/1e6).toFixed(1)+' Mo')
  }
- worker.postMessage({file,frames:exporting?frames:null})
+ worker.postMessage({file,start,end,frames:exporting?frames:null})
  }catch(e){fail(e.message)}
 }
-$('cancel').onclick=()=>{stop();message(track?'Export annulé.':'Analyse annulée. Réimporte le plan pour recommencer.')}
+let start=0,end=0,opening=false,watch,openingTimer,ready=false
+function bounds(){
+ $('tin').value=start.toFixed(2)+' s';$('tout').value=end.toFixed(2)+' s'
+ $('span').textContent='Durée · '+(end-start).toFixed(2)+' s'
+ $('seek').min=start;$('seek').max=end
+}
+function resetTrack(){
+ track=frames=null;raw=false;refresh()
+ $('ab').disabled=true;$('ab').textContent='Original'
+}
+for(const id of ['start','end'])$(id).oninput=()=>{
+ v.pause();resetTrack()
+ const gap=Math.min(.15,v.duration)
+ start=Math.min(+$('start').value,end-gap)
+ end=Math.max(+$('end').value,start+gap)
+ $('start').value=start;$('end').value=end
+ bounds();v.currentTime=id==='start'?start:Math.max(start,end-.015)
+ message('Passage modifié. Lance l’analyse.')
+}
+$('analyse').onclick=()=>{resetTrack();v.currentTime=start;run(false)}
+$('cancel').onclick=()=>{stop();message(track?'Export annulé.':'Analyse annulée.')}
 $('choose').onclick=$('replace').onclick=()=>$('file').click()
 $('file').onchange=e=>{
  const f=e.target.files[0];if(!f)return
- file=f;e.target.value='';v.pause();stop();track=frames=null;raw=false;refresh()
- $('ab').disabled=true;$('ab').textContent='Original';$('transport').disabled=true
- $('empty').hidden=true;$('replace').hidden=false;$('tag').hidden=true
+ file=f;e.target.value='';stop();resetTrack()
+ $('empty').hidden=true;$('replace').hidden=false
+ openFile()
+}
+function openFile(){
+ clearTimeout(openingTimer)
+ v.pause();opening=true;ready=false
+ $('trim').hidden=$('retry').hidden=$('tag').hidden=true
+ $('transport').disabled=true
  g.resetTransform();g.clearRect(0,0,cv.width,cv.height)
  if(v.src)URL.revokeObjectURL(v.src)
- message('Ouverture…');v.src=URL.createObjectURL(file)
+ $('info').textContent=(file.size/1e6).toFixed(1)+' Mo'
+ message('Lecture des métadonnées…')
+ v.muted=true;v.src=URL.createObjectURL(file);v.load()
+ // Request a decoded frame inside the file selection or retry gesture.
+ v.play().catch(()=>{})
+ openingTimer=setTimeout(()=>{
+  if(!opening)return
+  $('retry').hidden=false
+  message('Première image indisponible. Relance la lecture ou essaie un MP4 H.264.')
+ },8000)
 }
-v.onerror=()=>{stop();message('Lecture indisponible. Essaie un MP4 H.264.')}
-v.onloadeddata=()=>{
+$('retry').onclick=openFile
+function metadata(){
+ if(!opening||ready||!v.videoWidth||!Number.isFinite(v.duration)||v.duration<=0)return
+ ready=true
  let w=v.videoWidth,h=v.videoHeight,s=Math.min(1,1080/Math.max(w,h))
  cv.width=Math.round(w*s);cv.height=Math.round(h*s)
  $('info').textContent=w+' × '+h+' · '+v.duration.toFixed(1)+' s'
- $('seek').max=v.duration;$('transport').disabled=false;$('tag').hidden=false
- draw();run(false)
+ start=0;end=v.duration
+ for(let id of ['start','end'])$(id).max=end
+ $('start').value=0;$('end').value=end;bounds()
+ message('Décodage de la première image…')
+ if(v.readyState<2&&end>.01)v.currentTime=.001
 }
-v.onseeked=()=>draw()
+function firstFrame(){
+ if(!opening||v.readyState<2)return
+ metadata();if(!ready)return
+ clearTimeout(openingTimer);opening=false
+ v.pause();v.currentTime=0;v.muted=false
+ $('retry').hidden=true
+ $('transport').disabled=$('trim').hidden=$('tag').hidden=false
+ draw();message('Ajuste le passage ou analyse tout le plan.')
+}
+v.onerror=()=>{
+ opening=false;clearTimeout(openingTimer);stop()
+ $('retry').hidden=true;$('trim').hidden=true;$('transport').disabled=true
+ resetTrack();$('retry').hidden=false
+ message('Lecture impossible ('+(v.error?.code||'vidéo')+'). Essaie un MP4 H.264.')
+}
+v.onloadedmetadata=metadata
+v.onloadeddata=v.oncanplay=v.onplaying=v.ondurationchange=firstFrame
+v.onseeked=()=>{firstFrame();draw()}
+function tick(){
+ if(opening)firstFrame()
+ else if(!v.paused&&v.currentTime>=end){v.pause();v.currentTime=start}
+}
+v.ontimeupdate=()=>{tick();if(!v.requestVideoFrameCallback)draw()}
 if(v.requestVideoFrameCallback){
- function tick(_,m){draw(m.mediaTime);v.requestVideoFrameCallback(tick)}
- v.requestVideoFrameCallback(tick)
-}else v.ontimeupdate=()=>draw()
+ function frame(_,m){tick();draw(m.mediaTime);v.requestVideoFrameCallback(frame)}
+ v.requestVideoFrameCallback(frame)
+}
 $('seek').oninput=e=>{v.pause();v.currentTime=+e.target.value}
-$('play').onclick=()=>v.paused?v.play():v.pause()
+$('play').onclick=()=>{if(v.paused){if(v.currentTime>=end-.02)v.currentTime=start;v.play().catch(()=>message('Lecture refusée.'))}else v.pause()}
 v.onplay=()=>$('play').textContent='Ⅱ'
 v.onpause=()=>$('play').textContent='▶'
 $('ab').onclick=()=>{raw=!raw;$('ab').textContent=raw?'Corrigé':'Original';draw()}
@@ -121,12 +187,12 @@ $('reset').onclick=()=>{defaults.forEach((x,i)=>$('k'+i).value=x);$('auto').chec
 refresh()
 if(!window.engineURL&&navigator.serviceWorker)navigator.serviceWorker.register('sw.js').catch(()=>{})
 $('update').onclick=async()=>{
- if(window.engineURL||location.protocol==='file:')return alert('Version autonome v001. Mise à jour manuelle.')
+ if(window.engineURL||location.protocol==='file:')return alert('Version autonome v002. Mise à jour manuelle.')
  try{
  const response=await fetch('manifest.json?t='+Date.now(),{cache:'no-store'})
  const version=(await response.json()).version
  if(!/^v\d+$/.test(version))throw Error()
- if(+version.slice(1)<=1)return alert('v001 à jour')
+ if(+version.slice(1)<=2)return alert('v002 à jour')
  if(confirm(version+' disponible. Le rechargement effacera le plan et le suivi en cours. Continuer ?')){
  const reg=await navigator.serviceWorker?.getRegistration()
  if(reg){navigator.serviceWorker.addEventListener('controllerchange',()=>location.reload(),{once:true});await reg.update();alert('Vérification lancée. Si nécessaire, ferme puis rouvre l’atelier.')}

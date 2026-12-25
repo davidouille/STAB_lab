@@ -1,5 +1,5 @@
 <!doctype html><html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#202124"><link rel="manifest" href="manifest.json"><title>STAB Lab · v001</title>
+<meta name="theme-color" content="#202124"><link rel="manifest" href="manifest.json"><title>STAB Lab · v002</title>
 <style>
 *{box-sizing:border-box}body{background:#202124;color:#eee;font:14px system-ui;margin:0;color-scheme:dark;--blue:#344e68;--light:#99ceff}main{max-width:1100px;margin:auto;padding:12px 14px 30px}
 header,.row{display:flex;align-items:center;gap:8px;justify-content:space-between}
@@ -24,17 +24,22 @@ h2{font-size:11px;letter-spacing:1.6px;color:#bac0ca;margin:0;text-transform:upp
 @media(max-width:799px){.stage{height:34dvh;min-height:165px}svg{max-height:12dvh}.panel{padding:12px}hr{margin:9px 0}header{margin-bottom:10px}label{min-height:32px}}
 </style>
 <main>
-<header><h1>STAB Lab <small>· v001</small></h1><button id="update">Mise à jour</button></header>
+<header><h1>STAB Lab <small>· v002</small></h1><button id="update">Mise à jour</button></header>
 <article><section>
 <div class="stage"><canvas id="view"></canvas><div id="empty">
 <svg viewBox="0 0 320 90" fill="none" stroke-width="2"><path stroke="#536579" d="M38 26V9H60M260 9H282V26M38 64V81H60M260 81H282V64H282"/>
 <path stroke="#536579" stroke-width="1.5" d="M5 63L21 56 35 67 52 44 71 54 86 28 99 51 121 18 145 38 160 29 175 45 193 33 213 68 237 51 251 71 272 49 294 60 315 34"/>
 <path stroke="#8fc6fc" stroke-width="3" d="M5 63C75 63 87 14 160 37S245 79 315 34"/><circle cx="160" cy="37" r="5" fill="#acd7ff" stroke="#152436"/></svg>
 <button id="choose">＋ Importer une vidéo</button><small>Un seul plan · Traitement local</small></div><span id="tag" hidden></span></div>
-<input hidden type="file" id="file" accept="video/*,.mov,.webm,.mp4"><video playsinline hidden id="video"></video>
+<input hidden type="file" id="file" accept="video/*,.mov,.webm,.mp4"><video playsinline muted preload="auto" style="position:absolute;width:2px;height:2px;opacity:.01;pointer-events:none" id="video"></video>
 <fieldset disabled id="transport"><div class="row"><button id="play" aria-label="Lecture ou pause">▶</button><input type="range" min="0" step=".001" value="0" id="seek" aria-label="Position"><span id="clock">0:00</span><button id="ab">Original</button></div></fieldset>
 <div class="row"><span id="info">MP4 · MOV · WebM</span><button hidden id="replace">Changer</button></div>
-<progress hidden id="bar" max="1"></progress><div class="row"><span id="status" role="status">Le suivi démarre à l’import.</span><button hidden id="cancel">Annuler</button></div>
+<div id="trim" hidden>
+<label>Début<input id="start" type="range" min="0" step=".01"><output id="tin"></output></label>
+<label>Fin<input id="end" type="range" min="0" step=".01"><output id="tout"></output></label>
+<div class="row"><small id="span"></small><button id="analyse">Analyser</button></div></div>
+<button id="retry" hidden>Relancer la lecture</button>
+<progress hidden id="bar" max="1"></progress><div class="row"><span id="status" role="status">Choisis un passage avant d’analyser.</span><button hidden id="cancel">Annuler</button></div>
 </section>
 <section><div class="panel"><h2>Stabilisation</h2>
 <div class="row modes"><button id="lock">Lock</button><button id="smooth">Smooth</button></div>

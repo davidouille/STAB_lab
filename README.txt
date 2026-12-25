@@ -1,6 +1,6 @@
-STAB Lab · v001
+STAB Lab · v002
 Décompresser à la racine d’un dépôt GitHub Pages et servir sous HTTPS.
-Importer un seul plan court et texturé. Le suivi global démarre automatiquement.
+Importer un seul plan court et texturé. Ajuster Début et Fin, puis toucher Analyser. Si aucune image ne se charge après 8 secondes, toucher Relancer la lecture.
 Smooth conserve la trajectoire. Temporel à 100 % ajuste une parabole par axe sur tout le plan, à cadence supposée régulière. Spatial règle le mélange.
 Lock prend la première image pour référence. Zoom à 0 % conserve la variation de taille filmée, à 100 % la corrige comme les autres axes.
 Le crop automatique est un grossissement fixe distinct du zoom filmé. Si le centre sort du cadre, réduire la correction. Désactiver le crop peut laisser des bords noirs.
