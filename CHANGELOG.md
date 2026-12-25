@@ -1,4 +1,3 @@
-# STAB Lab v003
-- Lock progressif de 0 à 100 %. Temporel et Spatial lissent la part de mouvement conservée. Les dosages par axe restent indépendants.
-- Motion et Netteté à 0 % par défaut. Renforcement directionnel du contraste local à partir du suivi global, avec estimation de la rotation et du zoom. Aperçu sur proxy et export en résolution source.
-- Export ×2 optionnel par interpolation après filtrage, limité à 8,85 mégapixels environ.
+# STAB Lab v004
+Lecture stabilisée sans Motion ni Netteté. Loupe sur pause, déplacement tactile, zoom et comparaison avant/après sur le même cadrage. Export pleine image avec les filtres demandés.
+En cas de panne de décodage vidéo, nouvelle tentative via le lecteur natif, image par image. Option de secours forcé disponible. Un seul flux vidéo et audio principal.

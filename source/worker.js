@@ -1,6 +1,6 @@
 import '../detail.js'
 import j from 'jsfeat'
-import {Input,BlobSource,ALL_FORMATS,CanvasSink,Conversion,Output,BufferTarget,Mp4OutputFormat,WebMOutputFormat,QUALITY_HIGH} from 'mediabunny'
+import {Input,BlobSource,ALL_FORMATS,CanvasSource,CanvasSink,Conversion,Output,BufferTarget,Mp4OutputFormat,WebMOutputFormat,QUALITY_HIGH} from 'mediabunny'
 
 // Similarity fit in centred proxy pixels. Reject independently moving features.
 function fit(points){
@@ -90,7 +90,35 @@ async function render(input,track,W,H,frames){
  for(let ext of ['mp4','webm']){
   let target=new BufferTarget()
   let output=new Output({target,format:ext==='mp4'?new Mp4OutputFormat():new WebMOutputFormat()})
-  const c=await Conversion.init({input,output,trim:{start,end},video:{process,processedWidth:W*scale,processedHeight:H*scale,allowTransformationMetadata:false,codec:ext==='mp4'?'avc':'vp9',bitrate:QUALITY_HIGH}})
+  if(compat){
+   const codec=ext==='mp4'?'avc':'vp9'
+   const source=new CanvasSource(large||canvas,{codec,bitrate:QUALITY_HIGH})
+   output.addVideoTrack(source)
+   const sound=audio?await Conversion.init({input,output,composable:true,tracks:'primary',trim:{start,end},video:{discard:true}}):null
+   if(sound&&(!sound.isValid||!sound.utilizedTracks.includes(audio)))continue
+   await output.start()
+   async function write(){
+    for(let j=0;j<frames.length;j++){
+     const t=j===0?start:frames[j][0],next=Math.min(end,frames[j+1]?.[0]??end)
+     if(next<=t)continue
+     const bitmap=await new Promise(resolve=>{
+      deliver=resolve
+      postMessage({seek:(t+next)/2,progress:j/frames.length})
+     })
+     try{
+      i=j
+      process({timestamp:t-start,draw:(g,...args)=>g.drawImage(bitmap,...args)})
+     }finally{bitmap.close()}
+     await source.add(t-start,next-t)
+     postMessage({progress:(j+1)/frames.length})
+    }
+    source.close()
+   }
+   await Promise.all([write().catch(e=>{throw Error('Image · '+e.message)}),sound?.execute().catch(e=>{throw Error('Audio · '+e.message)})])
+   await output.finalize()
+   postMessage({buffer:target.buffer,ext},[target.buffer]);return
+  }
+  const c=await Conversion.init({input,output,tracks:'primary',trim:{start,end},video:{process,processedWidth:W*scale,processedHeight:H*scale,allowTransformationMetadata:false,codec:ext==='mp4'?'avc':'vp9',bitrate:QUALITY_HIGH}})
   if(!c.isValid||!c.utilizedTracks.includes(track)||audio&&!c.utilizedTracks.includes(audio))continue
   c.onProgress=progress=>postMessage({progress})
   await c.execute()
@@ -98,13 +126,15 @@ async function render(input,track,W,H,frames){
  }
  throw Error('Encodage vidéo ou audio indisponible dans ce navigateur.')
 }
-let start,end,scale,motion,sharp
+let start,end,scale,motion,sharp,compat,deliver
 onmessage=async({data})=>{
+ if(data.bitmap){deliver(data.bitmap);return}
+ compat=data.compat
  const {file,frames}=data;start=data.start;end=data.end;({scale,motion,sharp}=data)
  try{
   const input=new Input({source:new BlobSource(file),formats:ALL_FORMATS})
   const t=await input.getPrimaryVideoTrack()
-  if(!t||!await t.canDecode())throw Error('Codec non pris en charge. Essaie une vidéo H.264.')
+  if(!t||(!data.compat&&!await t.canDecode()))throw Error('Codec non pris en charge. Essaie une vidéo H.264.')
   await (frames?render:analyse)(input,t,await t.getDisplayWidth(),await t.getDisplayHeight(),frames)
  }catch(e){postMessage({error:e.message||String(e)})}
 }

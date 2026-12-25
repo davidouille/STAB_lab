@@ -15,6 +15,14 @@ function clearResult(){
  if(url)URL.revokeObjectURL(url)
  url=null;$('download').hidden=true;$('save').hidden=false
 }
+cv.onclick=e=>{
+ if(!frames||!v.paused||raw||busy)return
+ const r=cv.getBoundingClientRect(),s=Math.min(r.width/cv.width,r.height/cv.height)
+ focusX=.5+(e.clientX-r.left-r.width/2)/(cv.width*s)
+ focusY=.5+(e.clientY-r.top-r.height/2)/(cv.height*s)
+ draw()
+}
+let exportingNow=false,restoreTime,seekHandler
 function refresh(){
  clearResult()
  const values=knobs.map((_,i)=>{
@@ -30,7 +38,7 @@ function refresh(){
  $('size').textContent=''
  $('hint').textContent=lock?(values[6]===100?'Référence fixe sur la première image.':(100-values[6])+' % de mouvement conservé avant lissage sur les axes à 100 %.'):values[0]===100?'Trajectoire globale à trois points.':'Temporel pour la durée, spatial pour l’intensité.'
  $('save').disabled=true;$('factor').textContent='—'
- if(!track)return
+ if(!track){$('inspection').hidden=true;return}
  let {path,W,H,lost}=track
  const scale=+$('scale').value
  $('size').textContent=W*scale+' × '+H*scale+' px'+(scale===2?' · Interpolation, export plus lent.':'')
@@ -45,7 +53,8 @@ function refresh(){
  draw()
 }
 function draw(time=v.currentTime){
- if(v.readyState<2)return
+ $('inspection').hidden=exportingNow||!frames||raw||!v.paused||v.seeking
+ if(v.readyState<2||exportingNow)return
  let w=cv.width,h=cv.height
  g.resetTransform();g.fillStyle='#101114';g.fillRect(0,0,w,h)
  if(frames&&!raw){
@@ -54,27 +63,45 @@ function draw(time=v.currentTime){
   let [,a,b,x,y]=frames[l]
   g.setTransform(a,b,-b,a,w/2+x*w/track.W,h/2+y*h/track.H)
   g.drawImage(v,-w/2,-h/2,w,h)
-  enhance(g,w,h,w/track.W,frames[l][5],$('k7').value/100,$('k8').value/100)
+  if(!$('inspection').hidden)preview(l)
  }else g.drawImage(v,0,0,w,h)
  $('tag').textContent=raw||!frames?'ORIGINAL':lock?'LOCK':'SMOOTH'
  $('seek').value=time
  $('clock').textContent=Math.floor(time/60)+':'+String(Math.floor(time%60)).padStart(2,'0')
 }
 function stop(){
+ if(seekHandler){v.removeEventListener('seeked',seekHandler);seekHandler=null}
+ $('transport').inert=false
+ if(exportingNow){
+  exportingNow=false
+  if(restoreTime!=null&&v.readyState>=1)v.currentTime=restoreTime
+  restoreTime=null;draw()
+ }
  clearTimeout(watch);$('trim').inert=false
  worker?.terminate();worker=null;busy=false
  $('bar').hidden=$('cancel').hidden=true
- $('scale').disabled=false;document.querySelector('.panel').inert=false
+ $('compat').disabled=false;$('scale').disabled=false;document.querySelector('.panel').inert=false
  $('replace').disabled=false;$('save').disabled=!frames
 }
-function run(exporting){
+function run(exporting,compat=false){
+ exportingNow=exporting
+ if(exporting){
+  $('transport').inert=true;$('inspection').hidden=true
+  if(compat)restoreTime=v.currentTime
+ }
  v.pause();$('trim').inert=true;busy=true;$('save').disabled=true
  $('replace').disabled=true
- $('scale').disabled=exporting;document.querySelector('.panel').inert=exporting
+ $('compat').disabled=exporting;$('scale').disabled=exporting;document.querySelector('.panel').inert=exporting
  $('bar').hidden=$('cancel').hidden=false;$('bar').value=0
- const title=exporting?'Export':'Analyse'
+ const title=compat?'Export de secours · image par image':exporting?'Export':'Analyse'
  message(title+'…')
- function fail(e){stop();message(title+' interrompu · '+e)}
+ function fail(e){
+  stop()
+  if(exporting&&!compat&&/decod|déco[d]|codec non pris|aucune progression/i.test(e)){
+   run(true,true);return
+  }
+  message(title+' interrompu · '+e)
+ }
  try{
  worker=new Worker(window.engineURL||'engine.js')
  worker.onerror=e=>fail(e.message||'Utilise la version autonome ou HTTPS.')
@@ -83,15 +110,29 @@ function run(exporting){
  worker.onmessage=({data:d})=>{
   arm()
   if(d.error)return fail(d.error)
+  if('seek'in d){
+   const current=worker
+   seekHandler=async()=>{
+    seekHandler=null
+    try{
+     const bitmap=await createImageBitmap(v)
+     if(current!==worker){bitmap.close();return}
+     current.postMessage({bitmap},[bitmap])
+    }catch(e){if(current===worker)fail('Lecture native · '+e.message)}
+   }
+   v.addEventListener('seeked',seekHandler,{once:true})
+   v.currentTime=d.seek
+   return
+  }
   if('progress'in d){$('bar').value=d.progress;message(title+' · '+Math.round(100*d.progress)+' %');return}
   stop()
   if(d.path){track=d;$('ab').disabled=false;refresh();return}
   url=URL.createObjectURL(new Blob([d.buffer],{type:'video/'+d.ext}))
-  const link=$('download');link.href=url;link.download='STAB_v003.'+d.ext
+  const link=$('download');link.href=url;link.download='STAB_v004.'+d.ext
   link.hidden=false;$('save').hidden=true
-  message('Export prêt · '+d.ext.toUpperCase()+' · '+(d.buffer.byteLength/1e6).toFixed(1)+' Mo')
+  message((compat?'Secours · ':'')+'Export prêt · '+d.ext.toUpperCase()+' · '+(d.buffer.byteLength/1e6).toFixed(1)+' Mo')
  }
- worker.postMessage({file,start,end,scale:+$('scale').value,motion:$('k7').value/100,sharp:$('k8').value/100,frames:exporting?frames:null})
+ worker.postMessage({file,compat,start,end,scale:+$('scale').value,motion:$('k7').value/100,sharp:$('k8').value/100,frames:exporting?frames:null})
  }catch(e){fail(e.message)}
 }
 let start=0,end=0,opening=false,watch,openingTimer,ready=false
@@ -118,7 +159,7 @@ $('cancel').onclick=()=>{stop();message(track?'Export annulé.':'Analyse annulé
 $('choose').onclick=$('replace').onclick=()=>$('file').click()
 $('file').onchange=e=>{
  const f=e.target.files[0];if(!f)return
- file=f;e.target.value='';stop();resetTrack()
+ focusX=focusY=.5;before=false;file=f;e.target.value='';stop();resetTrack()
  $('empty').hidden=true;$('replace').hidden=false
  openFile()
 }
@@ -182,10 +223,10 @@ if(v.requestVideoFrameCallback){
 }
 $('seek').oninput=e=>{v.pause();v.currentTime=+e.target.value}
 $('play').onclick=()=>{if(v.paused){if(v.currentTime>=end-.02)v.currentTime=start;v.play().catch(()=>message('Lecture refusée.'))}else v.pause()}
-v.onplay=()=>$('play').textContent='Ⅱ'
-v.onpause=()=>$('play').textContent='▶'
+v.onplay=()=>{$('play').textContent='Ⅱ';$('inspection').hidden=true}
+v.onpause=()=>{$('play').textContent='▶';draw()}
 $('ab').onclick=()=>{raw=!raw;$('ab').textContent=raw?'Corrigé':'Original';draw()}
-$('save').onclick=()=>run(true)
+$('save').onclick=()=>run(true,$('compat').checked)
 $('lock').onclick=()=>{lock=true;refresh()}
 $('smooth').onclick=()=>{lock=false;refresh()}
 $('scale').onchange=$('auto').onchange=refresh
@@ -193,12 +234,12 @@ $('reset').onclick=()=>{$('scale').value=1;defaults.forEach((x,i)=>$('k'+i).valu
 refresh()
 if(!window.engineURL&&navigator.serviceWorker)navigator.serviceWorker.register('sw.js').catch(()=>{})
 $('update').onclick=async()=>{
- if(window.engineURL||location.protocol==='file:')return alert('Version autonome v003. Mise à jour manuelle.')
+ if(window.engineURL||location.protocol==='file:')return alert('Version autonome v004. Mise à jour manuelle.')
  try{
  const response=await fetch('manifest.json?t='+Date.now(),{cache:'no-store'})
  const version=(await response.json()).version
  if(!/^v\d+$/.test(version))throw Error()
- if(+version.slice(1)<=3)return alert('v003 à jour')
+ if(+version.slice(1)<=4)return alert('v004 à jour')
  if(confirm(version+' disponible. Le rechargement effacera le plan et le suivi en cours. Continuer ?')){
  const reg=await navigator.serviceWorker?.getRegistration()
  if(reg){navigator.serviceWorker.addEventListener('controllerchange',()=>location.reload(),{once:true});await reg.update();alert('Vérification lancée. Si nécessaire, ferme puis rouvre l’atelier.')}
