@@ -1,3 +1,4 @@
+import '../detail.js'
 import j from 'jsfeat'
 import {Input,BlobSource,ALL_FORMATS,CanvasSink,Conversion,Output,BufferTarget,Mp4OutputFormat,WebMOutputFormat,QUALITY_HIGH} from 'mediabunny'
 
@@ -70,6 +71,10 @@ async function analyse(input,track,W,H){
 }
 async function render(input,track,W,H,frames){
  const canvas=new OffscreenCanvas(W,H),ctx=canvas.getContext('2d')
+ if(scale===2&&W*H*4>4096*2160)throw Error('Export ×2 limité à la 4K. Choisis ×1.')
+ const large=scale===2?new OffscreenCanvas(W*2,H*2):null
+ const up=large?.getContext('2d')
+ if(up)up.imageSmoothingQuality='high'
  const audio=await input.getPrimaryAudioTrack()
  let i=0
  function process(sample){
@@ -78,12 +83,14 @@ async function render(input,track,W,H,frames){
   ctx.resetTransform();ctx.fillStyle='black';ctx.fillRect(0,0,W,H)
   ctx.setTransform(a,b,-b,a,W/2+x,H/2+y)
   sample.draw(ctx,-W/2,-H/2,W,H)
+  globalThis.enhance(ctx,W,H,1,frames[i][5],motion,sharp)
+  if(up){up.drawImage(canvas,0,0,W*2,H*2);return large}
   return canvas
  }
  for(let ext of ['mp4','webm']){
   let target=new BufferTarget()
   let output=new Output({target,format:ext==='mp4'?new Mp4OutputFormat():new WebMOutputFormat()})
-  const c=await Conversion.init({input,output,trim:{start,end},video:{process,allowTransformationMetadata:false,codec:ext==='mp4'?'avc':'vp9',bitrate:QUALITY_HIGH}})
+  const c=await Conversion.init({input,output,trim:{start,end},video:{process,processedWidth:W*scale,processedHeight:H*scale,allowTransformationMetadata:false,codec:ext==='mp4'?'avc':'vp9',bitrate:QUALITY_HIGH}})
   if(!c.isValid||!c.utilizedTracks.includes(track)||audio&&!c.utilizedTracks.includes(audio))continue
   c.onProgress=progress=>postMessage({progress})
   await c.execute()
@@ -91,9 +98,9 @@ async function render(input,track,W,H,frames){
  }
  throw Error('Encodage vidéo ou audio indisponible dans ce navigateur.')
 }
-let start,end
+let start,end,scale,motion,sharp
 onmessage=async({data})=>{
- const {file,frames}=data;start=data.start;end=data.end
+ const {file,frames}=data;start=data.start;end=data.end;({scale,motion,sharp}=data)
  try{
   const input=new Input({source:new BlobSource(file),formats:ALL_FORMATS})
   const t=await input.getPrimaryVideoTrack()

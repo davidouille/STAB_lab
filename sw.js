@@ -1,5 +1,5 @@
-const cache='stab-lab-v002'
-self.oninstall=e=>e.waitUntil(caches.open(cache).then(c=>c.addAll(['./','index.html','engine.js','motion.js','ui.js','manifest.json'].map(url=>new Request(url,{cache:'reload'})))).then(()=>self.skipWaiting()))
+const cache='stab-lab-v003'
+self.oninstall=e=>e.waitUntil(caches.open(cache).then(c=>c.addAll(['./','index.html','engine.js','motion.js','detail.js','ui.js','manifest.json'].map(url=>new Request(url,{cache:'reload'})))).then(()=>self.skipWaiting()))
 self.onactivate=e=>e.waitUntil(self.clients.claim())
 self.onfetch=e=>{
  if(e.request.method==='GET'&&e.request.cache!=='no-store'&&e.request.url.startsWith(self.registration.scope))

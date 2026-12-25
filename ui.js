@@ -2,11 +2,11 @@ const $=id=>document.getElementById(id),v=$('video'),cv=$('view'),g=cv.getContex
 let prefs={}
 try{prefs=JSON.parse(localStorage.getItem('stab001')||'{}')}catch{}
 let lock=prefs.lock??false,raw=false,file,worker,track,frames,url,busy=false
-const knobs=['Temporel','Spatial','Horizontal','Vertical','Rotation','Zoom'],defaults=[55,100,100,100,100,0]
+const knobs=['Temporel','Spatial','Horizontal','Vertical','Rotation','Zoom','Lock','Motion','Netteté'],defaults=[55,100,100,100,100,0,100,0,0]
 knobs.forEach((name,i)=>{
  const label=document.createElement('label')
  label.innerHTML=name+'<input type="range" id="k'+i+'" value="'+(prefs.values?.[i]??defaults[i])+'"><output></output>'
- $(i<2?'filters':'axes').append(label)
+ $(i<2?'filters':i<6?'axes':i===6?'blend':'details').append(label)
  $('k'+i).oninput=refresh
 })
 $('auto').checked=prefs.auto??true
@@ -25,14 +25,19 @@ function refresh(){
  const auto=$('auto').checked
  try{localStorage.setItem('stab001',JSON.stringify({lock,values,auto}))}catch{}
  $('lock').setAttribute('aria-pressed',lock);$('smooth').setAttribute('aria-pressed',!lock)
- $('filters').hidden=lock
- $('hint').textContent=lock?'Référence fixe sur la première image.':values[0]===100?'Trajectoire globale à trois points.':'Temporel pour la durée, spatial pour l’intensité.'
+ $('blend').hidden=!lock
+ $('filters').disabled=lock&&values[6]===100
+ $('size').textContent=''
+ $('hint').textContent=lock?(values[6]===100?'Référence fixe sur la première image.':(100-values[6])+' % de mouvement conservé avant lissage sur les axes à 100 %.'):values[0]===100?'Trajectoire globale à trois points.':'Temporel pour la durée, spatial pour l’intensité.'
  $('save').disabled=true;$('factor').textContent='—'
  if(!track)return
  let {path,W,H,lost}=track
- let [time,power,...axes]=values.map(x=>x/100)
- let out=correction(path,W,H,lock,time,power,axes,auto)
+ const scale=+$('scale').value
+ $('size').textContent=W*scale+' × '+H*scale+' px'+(scale===2?' · Interpolation, export plus lent.':'')
+ let [time,power,...axes]=values.slice(0,6).map(x=>x/100)
+ let out=correction(path,W,H,lock,time,power,axes,auto,values[6]/100)
  frames=out.frames
+ if(frames)frames.forEach((f,i)=>f.push(velocity(path,i,f)))
  $('save').disabled=!frames||busy
  $('factor').textContent=frames?'× '+out.crop.toFixed(2):'Impossible'
  message(!frames?'Le centre sort du cadre. Réduis la correction ou passe en Smooth.':
@@ -49,6 +54,7 @@ function draw(time=v.currentTime){
   let [,a,b,x,y]=frames[l]
   g.setTransform(a,b,-b,a,w/2+x*w/track.W,h/2+y*h/track.H)
   g.drawImage(v,-w/2,-h/2,w,h)
+  enhance(g,w,h,w/track.W,frames[l][5],$('k7').value/100,$('k8').value/100)
  }else g.drawImage(v,0,0,w,h)
  $('tag').textContent=raw||!frames?'ORIGINAL':lock?'LOCK':'SMOOTH'
  $('seek').value=time
@@ -58,13 +64,13 @@ function stop(){
  clearTimeout(watch);$('trim').inert=false
  worker?.terminate();worker=null;busy=false
  $('bar').hidden=$('cancel').hidden=true
- document.querySelector('.panel').inert=false
+ $('scale').disabled=false;document.querySelector('.panel').inert=false
  $('replace').disabled=false;$('save').disabled=!frames
 }
 function run(exporting){
  v.pause();$('trim').inert=true;busy=true;$('save').disabled=true
  $('replace').disabled=true
- document.querySelector('.panel').inert=exporting
+ $('scale').disabled=exporting;document.querySelector('.panel').inert=exporting
  $('bar').hidden=$('cancel').hidden=false;$('bar').value=0
  const title=exporting?'Export':'Analyse'
  message(title+'…')
@@ -81,11 +87,11 @@ function run(exporting){
   stop()
   if(d.path){track=d;$('ab').disabled=false;refresh();return}
   url=URL.createObjectURL(new Blob([d.buffer],{type:'video/'+d.ext}))
-  const link=$('download');link.href=url;link.download='STAB_v002.'+d.ext
+  const link=$('download');link.href=url;link.download='STAB_v003.'+d.ext
   link.hidden=false;$('save').hidden=true
   message('Export prêt · '+d.ext.toUpperCase()+' · '+(d.buffer.byteLength/1e6).toFixed(1)+' Mo')
  }
- worker.postMessage({file,start,end,frames:exporting?frames:null})
+ worker.postMessage({file,start,end,scale:+$('scale').value,motion:$('k7').value/100,sharp:$('k8').value/100,frames:exporting?frames:null})
  }catch(e){fail(e.message)}
 }
 let start=0,end=0,opening=false,watch,openingTimer,ready=false
@@ -182,17 +188,17 @@ $('ab').onclick=()=>{raw=!raw;$('ab').textContent=raw?'Corrigé':'Original';draw
 $('save').onclick=()=>run(true)
 $('lock').onclick=()=>{lock=true;refresh()}
 $('smooth').onclick=()=>{lock=false;refresh()}
-$('auto').onchange=refresh
-$('reset').onclick=()=>{defaults.forEach((x,i)=>$('k'+i).value=x);$('auto').checked=true;lock=false;refresh()}
+$('scale').onchange=$('auto').onchange=refresh
+$('reset').onclick=()=>{$('scale').value=1;defaults.forEach((x,i)=>$('k'+i).value=x);$('auto').checked=true;lock=false;refresh()}
 refresh()
 if(!window.engineURL&&navigator.serviceWorker)navigator.serviceWorker.register('sw.js').catch(()=>{})
 $('update').onclick=async()=>{
- if(window.engineURL||location.protocol==='file:')return alert('Version autonome v002. Mise à jour manuelle.')
+ if(window.engineURL||location.protocol==='file:')return alert('Version autonome v003. Mise à jour manuelle.')
  try{
  const response=await fetch('manifest.json?t='+Date.now(),{cache:'no-store'})
  const version=(await response.json()).version
  if(!/^v\d+$/.test(version))throw Error()
- if(+version.slice(1)<=2)return alert('v002 à jour')
+ if(+version.slice(1)<=3)return alert('v003 à jour')
  if(confirm(version+' disponible. Le rechargement effacera le plan et le suivi en cours. Continuer ?')){
  const reg=await navigator.serviceWorker?.getRegistration()
  if(reg){navigator.serviceWorker.addEventListener('controllerchange',()=>location.reload(),{once:true});await reg.update();alert('Vérification lancée. Si nécessaire, ferme puis rouvre l’atelier.')}

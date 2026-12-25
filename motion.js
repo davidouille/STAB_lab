@@ -24,12 +24,15 @@ function smooth(values,amount,fps){
  let strength=Math.min(1,amount*6),fade=1-amount**4
  return values.map((v,i)=>v+strength*(trend[i]+fade*residual[i]-v))
 }
-function correction(path,W,H,lock,time,power,axes,auto){
+function correction(path,W,H,lock,time,power,axes,auto,mix=1){
  const fps=(path.length-1)/(path.at(-1)[0]-path[0][0])
  const targets=axes.map((gain,k)=>{
   let values=path.map(p=>p[k+1])
-  let target=lock?values.map(()=>0):smooth(values,time,fps)
-  return values.map((v,i)=>v+(target[i]-v)*gain*(lock?1:power))
+  let target=lock&&mix===1?values:smooth(values,time,fps)
+  return values.map((v,i)=>{
+   const residual=v+(target[i]-v)*power
+   return v+((lock?1-mix:1)*residual-v)*gain
+  })
  })
  let crop=1
  const frames=path.map(([t,x,y,r,z],i)=>{
