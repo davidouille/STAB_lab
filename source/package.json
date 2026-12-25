@@ -1,0 +1,7 @@
+{
+  "dependencies": {
+    "esbuild": "^0.28.2",
+    "jsfeat": "^0.0.8",
+    "mediabunny": "^1.66.8"
+  }
+}

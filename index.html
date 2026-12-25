@@ -1,0 +1,48 @@
+<!doctype html><html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#202124"><link rel="manifest" href="manifest.json"><title>STAB Lab · v001</title>
+<style>
+*{box-sizing:border-box}body{background:#202124;color:#eee;font:14px system-ui;margin:0;color-scheme:dark;--blue:#344e68;--light:#99ceff}main{max-width:1100px;margin:auto;padding:12px 14px 30px}
+header,.row{display:flex;align-items:center;gap:8px;justify-content:space-between}
+header{margin-bottom:15px}h1{font-size:17px;margin:2px 0;letter-spacing:-.5px}small,footer,#info{color:#abb2bd;font-size:12px;font-weight:400;letter-spacing:0}
+button,a{background:#343638;color:#eee;border:1px solid #55585f;border-radius:7px;padding:8px 12px;font:inherit;cursor:pointer;text-decoration:none;touch-action:manipulation}
+button:disabled,fieldset:disabled{opacity:.42;cursor:default}button[aria-pressed=true],#save,#download{background:var(--blue);border-color:#52789a}
+#update{font-size:11px;padding:3px 6px;min-height:25px;border-radius:4px}
+.stage{position:relative;background:#111316;border:1px solid #3b3f45;border-radius:10px;overflow:hidden;display:grid;place-items:center;height:clamp(210px,52vh,580px)}
+canvas{width:100%;height:100%;object-fit:contain;position:absolute}#empty{text-align:center;z-index:1;width:100%}svg{width:68%;max-width:380px;display:block;margin:0 auto 14px}#choose{background:#344e68;border-color:#6388ab;font-weight:550}#empty small{display:block;margin-top:10px}
+#tag{position:absolute;left:10px;top:10px;font-size:10px;letter-spacing:1px;background:#111c;padding:5px 8px;border-radius:4px}
+input{margin:0;width:100%;min-width:0;accent-color:#8cbdea;cursor:pointer;height:30px}
+.row{margin:8px 0}fieldset{border:0;margin:0;padding:0;min-width:0}
+.panel{background:#282a2e;border-radius:10px;border:1px solid #3c3e43;padding:15px}
+label{display:grid;grid-template-columns:86px 1fr 53px;align-items:center;gap:8px;font-size:13px;min-height:35px}
+output,#clock,#factor{font-variant-numeric:tabular-nums;color:var(--light);text-align:right;font-size:12px}
+h2{font-size:11px;letter-spacing:1.6px;color:#bac0ca;margin:0;text-transform:uppercase}
+.modes button{flex:1}hr{border:0;border-top:1px solid #42454a;margin:14px 0}
+#clock{white-space:nowrap;color:#ddd}#status{font-size:13px;line-height:1.5;color:#c2cede}#ab,#play{white-space:nowrap;font-size:12px}
+#auto{width:18px}#bottom{margin-top:16px}progress{width:100%;accent-color:#94cfff}footer{margin-top:14px;line-height:1.6}
+[hidden]{display:none!important}
+@media(min-width:800px){article{display:grid;grid-template-columns:1fr 325px;gap:20px}main{padding:24px}header{margin-bottom:22px}}
+@media(max-width:799px){.stage{height:34dvh;min-height:165px}svg{max-height:12dvh}.panel{padding:12px}hr{margin:9px 0}header{margin-bottom:10px}label{min-height:32px}}
+</style>
+<main>
+<header><h1>STAB Lab <small>· v001</small></h1><button id="update">Mise à jour</button></header>
+<article><section>
+<div class="stage"><canvas id="view"></canvas><div id="empty">
+<svg viewBox="0 0 320 90" fill="none" stroke-width="2"><path stroke="#536579" d="M38 26V9H60M260 9H282V26M38 64V81H60M260 81H282V64H282"/>
+<path stroke="#536579" stroke-width="1.5" d="M5 63L21 56 35 67 52 44 71 54 86 28 99 51 121 18 145 38 160 29 175 45 193 33 213 68 237 51 251 71 272 49 294 60 315 34"/>
+<path stroke="#8fc6fc" stroke-width="3" d="M5 63C75 63 87 14 160 37S245 79 315 34"/><circle cx="160" cy="37" r="5" fill="#acd7ff" stroke="#152436"/></svg>
+<button id="choose">＋ Importer une vidéo</button><small>Un seul plan · Traitement local</small></div><span id="tag" hidden></span></div>
+<input hidden type="file" id="file" accept="video/*,.mov,.webm,.mp4"><video playsinline hidden id="video"></video>
+<fieldset disabled id="transport"><div class="row"><button id="play" aria-label="Lecture ou pause">▶</button><input type="range" min="0" step=".001" value="0" id="seek" aria-label="Position"><span id="clock">0:00</span><button id="ab">Original</button></div></fieldset>
+<div class="row"><span id="info">MP4 · MOV · WebM</span><button hidden id="replace">Changer</button></div>
+<progress hidden id="bar" max="1"></progress><div class="row"><span id="status" role="status">Le suivi démarre à l’import.</span><button hidden id="cancel">Annuler</button></div>
+</section>
+<section><div class="panel"><h2>Stabilisation</h2>
+<div class="row modes"><button id="lock">Lock</button><button id="smooth">Smooth</button></div>
+<fieldset id="filters"></fieldset><small id="hint"></small>
+<hr><div class="row"><h2>Correction par axe</h2><button id="reset" style="font-size:11px;padding:4px 7px">Réinitialiser</button></div>
+<div id="axes"></div><small>Zoom à 0 % pour garder le zoom filmé.</small>
+<hr><div class="row"><label style="display:flex"><input type="checkbox" checked id="auto">Crop automatique</label><span id="factor">—</span></div></div>
+<div class="row" id="bottom"><small>Résolution source</small><button disabled id="save">Exporter</button><a hidden id="download">Télécharger</a></div>
+<footer>Export MP4 ou WebM selon le navigateur. Privilégie un plan court en HD. Les images restent sur cet appareil.</footer>
+</section></article></main>
+<script src="motion.js"></script><script src="ui.js"></script></html>
