@@ -1,8 +1,22 @@
 const $=id=>document.getElementById(id),v=$('video'),cv=$('view'),g=cv.getContext('2d')
 let prefs={}
 try{prefs=JSON.parse(localStorage.getItem('stab001')||'{}')}catch{}
-let lock=prefs.lock??false,raw=false,file,worker,track,frames,url,busy=false
-const knobs=['Temporel','Spatial','Horizontal','Vertical','Rotation','Zoom','Lock','Motion','Netteté'],defaults=[55,100,100,100,100,0,100,0,0]
+let raw=false,file,worker,track,frames,url,busy=false
+const knobs=['Temporel','Smooth','Horizontal','Vertical','Rotation','Zoom','Lock','Motion','Netteté'],defaults=[55,100,100,100,100,0,0,0,0]
+if(prefs.lock===false&&prefs.values)prefs.values[6]=0
+$('adaptive').checked=prefs.adaptive??true
+$('adaptive').onchange=refresh
+function page(name){
+ for(const el of document.querySelectorAll('[data-page]')){
+  const on=el.dataset.page===name
+  $(el.dataset.page).hidden=!on
+  el.classList.toggle('pageOpen',on)
+  el.setAttribute('aria-pressed',on)
+ }
+ if(name==='motion'&&track){raw=false;$('ab').textContent='Original';draw()}
+}
+for(const el of document.querySelectorAll('[data-page]'))el.onclick=()=>page(el.dataset.page)
+page('clip')
 knobs.forEach((name,i)=>{
  const label=document.createElement('label')
  label.innerHTML=name+'<input type="range" id="k'+i+'" value="'+(prefs.values?.[i]??defaults[i])+'"><output></output>'
@@ -19,7 +33,7 @@ cv.onclick=e=>{
  if(!frames||!v.paused||raw||busy)return
  const r=cv.getBoundingClientRect(),s=Math.min(r.width/cv.width,r.height/cv.height)
  focusX=.5+(e.clientX-r.left-r.width/2)/(cv.width*s)
- focusY=.5+(e.clientY-r.top-r.height/2)/(cv.height*s)
+ focusY=.5+(e.clientY-r.top-r.height/2)/(cv.height*s);page("motion")
  draw()
 }
 let exportingNow=false,restoreTime,seekHandler
@@ -31,24 +45,22 @@ function refresh(){
   return +el.value
  })
  const auto=$('auto').checked
- try{localStorage.setItem('stab001',JSON.stringify({lock,values,auto}))}catch{}
- $('lock').setAttribute('aria-pressed',lock);$('smooth').setAttribute('aria-pressed',!lock)
- $('blend').hidden=!lock
- $('filters').disabled=lock&&values[6]===100
+ try{localStorage.setItem('stab001',JSON.stringify({values,auto,adaptive:$('adaptive').checked}))}catch{}
  $('size').textContent=''
- $('hint').textContent=lock?(values[6]===100?'Référence fixe sur la première image.':(100-values[6])+' % de mouvement conservé avant lissage sur les axes à 100 %.'):values[0]===100?'Trajectoire globale à trois points.':'Temporel pour la durée, spatial pour l’intensité.'
+ $('hint').textContent=values[6]===100?'Lock total sur les axes à 100 %. Aucun mouvement résiduel à lisser.':'Smooth lisse les '+(100-values[6])+' % restants. Temporel règle la durée du lissage.'
+ $('estimate').textContent=$('adaptive').checked?'Motion fixe le plafond par image.':'Intensité manuelle.'
  $('save').disabled=true;$('factor').textContent='—'
  if(!track){$('inspection').hidden=true;return}
  let {path,W,H,lost}=track
  const scale=+$('scale').value
  $('size').textContent=W*scale+' × '+H*scale+' px'+(scale===2?' · Interpolation, export plus lent.':'')
  let [time,power,...axes]=values.slice(0,6).map(x=>x/100)
- let out=correction(path,W,H,lock,time,power,axes,auto,values[6]/100)
+ let out=correction(path,W,H,true,time,power,axes,auto,values[6]/100)
  frames=out.frames
- if(frames)frames.forEach((f,i)=>f.push(velocity(path,i,f)))
+ if(frames)frames.forEach((f,i)=>f.push(velocity(path,i,f),$('adaptive').checked?track.blur[i]:1))
  $('save').disabled=!frames||busy
  $('factor').textContent=frames?'× '+out.crop.toFixed(2):'Impossible'
- message(!frames?'Le centre sort du cadre. Réduis la correction ou passe en Smooth.':
+ message(!frames?'Le centre sort du cadre. Réduis la correction ou diminue Lock.':
  path.length+' images analysées · '+lost+' sans suivi'+(out.crop>1.5?' · Crop important, réduis la correction.':''))
  draw()
 }
@@ -63,9 +75,12 @@ function draw(time=v.currentTime){
   let [,a,b,x,y]=frames[l]
   g.setTransform(a,b,-b,a,w/2+x*w/track.W,h/2+y*h/track.H)
   g.drawImage(v,-w/2,-h/2,w,h)
-  if(!$('inspection').hidden)preview(l)
+  if(!$('inspection').hidden&&!$('motion').hidden){
+   preview(l)
+   $('estimate').textContent=($('adaptive').checked?'Motion effectif · ':'Motion manuel · ')+Math.round(frames[l][6]*$('k7').value)+' %'
+  }
  }else g.drawImage(v,0,0,w,h)
- $('tag').textContent=raw||!frames?'ORIGINAL':lock?'LOCK':'SMOOTH'
+ $('tag').textContent=raw||!frames?'ORIGINAL':'STAB'
  $('seek').value=time
  $('clock').textContent=Math.floor(time/60)+':'+String(Math.floor(time%60)).padStart(2,'0')
 }
@@ -97,7 +112,7 @@ function run(exporting,compat=false){
  message(title+'…')
  function fail(e){
   stop()
-  if(exporting&&!compat&&/decod|déco[d]|codec non pris|aucune progression/i.test(e)){
+  if(exporting&&!compat&&/decod|déco[d]|codec non pris|aucune progression|lecture source/i.test(e)){
    run(true,true);return
   }
   message(title+' interrompu · '+e)
@@ -111,10 +126,13 @@ function run(exporting,compat=false){
   arm()
   if(d.error)return fail(d.error)
   if('seek'in d){
+   $('bar').value=d.progress;message(title+' · '+Math.round(100*d.progress)+' %')
    const current=worker
    seekHandler=async()=>{
     seekHandler=null
     try{
+     await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))
+     if(current!==worker)return
      const bitmap=await createImageBitmap(v)
      if(current!==worker){bitmap.close();return}
      current.postMessage({bitmap},[bitmap])
@@ -126,13 +144,13 @@ function run(exporting,compat=false){
   }
   if('progress'in d){$('bar').value=d.progress;message(title+' · '+Math.round(100*d.progress)+' %');return}
   stop()
-  if(d.path){track=d;$('ab').disabled=false;refresh();return}
+  if(d.path){track=d;page('stab');$('ab').disabled=false;refresh();return}
   url=URL.createObjectURL(new Blob([d.buffer],{type:'video/'+d.ext}))
-  const link=$('download');link.href=url;link.download='STAB_v004.'+d.ext
+  const link=$('download');link.href=url;link.download='STAB_v005.'+d.ext
   link.hidden=false;$('save').hidden=true
   message((compat?'Secours · ':'')+'Export prêt · '+d.ext.toUpperCase()+' · '+(d.buffer.byteLength/1e6).toFixed(1)+' Mo')
  }
- worker.postMessage({file,compat,start,end,scale:+$('scale').value,motion:$('k7').value/100,sharp:$('k8').value/100,frames:exporting?frames:null})
+ worker.postMessage({file,compat,start,end,prints:compat?track.prints:null,scale:+$('scale').value,motion:$('k7').value/100,sharp:$('k8').value/100,frames:exporting?frames:null})
  }catch(e){fail(e.message)}
 }
 let start=0,end=0,opening=false,watch,openingTimer,ready=false
@@ -164,6 +182,7 @@ $('file').onchange=e=>{
  openFile()
 }
 function openFile(){
+ page('clip')
  clearTimeout(openingTimer)
  v.pause();opening=true;ready=false
  $('trim').hidden=$('retry').hidden=$('tag').hidden=true
@@ -227,19 +246,17 @@ v.onplay=()=>{$('play').textContent='Ⅱ';$('inspection').hidden=true}
 v.onpause=()=>{$('play').textContent='▶';draw()}
 $('ab').onclick=()=>{raw=!raw;$('ab').textContent=raw?'Corrigé':'Original';draw()}
 $('save').onclick=()=>run(true,$('compat').checked)
-$('lock').onclick=()=>{lock=true;refresh()}
-$('smooth').onclick=()=>{lock=false;refresh()}
 $('scale').onchange=$('auto').onchange=refresh
-$('reset').onclick=()=>{$('scale').value=1;defaults.forEach((x,i)=>$('k'+i).value=x);$('auto').checked=true;lock=false;refresh()}
+$('reset').onclick=()=>{$('scale').value=1;defaults.forEach((x,i)=>$('k'+i).value=x);$('auto').checked=true;$('adaptive').checked=true;refresh()}
 refresh()
 if(!window.engineURL&&navigator.serviceWorker)navigator.serviceWorker.register('sw.js').catch(()=>{})
 $('update').onclick=async()=>{
- if(window.engineURL||location.protocol==='file:')return alert('Version autonome v004. Mise à jour manuelle.')
+ if(window.engineURL||location.protocol==='file:')return alert('Version autonome v005. Mise à jour manuelle.')
  try{
  const response=await fetch('manifest.json?t='+Date.now(),{cache:'no-store'})
  const version=(await response.json()).version
  if(!/^v\d+$/.test(version))throw Error()
- if(+version.slice(1)<=4)return alert('v004 à jour')
+ if(+version.slice(1)<=5)return alert('v005 à jour')
  if(confirm(version+' disponible. Le rechargement effacera le plan et le suivi en cours. Continuer ?')){
  const reg=await navigator.serviceWorker?.getRegistration()
  if(reg){navigator.serviceWorker.addEventListener('controllerchange',()=>location.reload(),{once:true});await reg.update();alert('Vérification lancée. Si nécessaire, ferme puis rouvre l’atelier.')}

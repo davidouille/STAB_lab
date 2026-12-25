@@ -1,3 +1,4 @@
-# STAB Lab v004
-Lecture stabilisée sans Motion ni Netteté. Loupe sur pause, déplacement tactile, zoom et comparaison avant/après sur le même cadrage. Export pleine image avec les filtres demandés.
-En cas de panne de décodage vidéo, nouvelle tentative via le lecteur natif, image par image. Option de secours forcé disponible. Un seul flux vidéo et audio principal.
+# STAB Lab v005
+- Onglets Plan, Stab, Motion et Export. Réglages Lock et Smooth simultanés.
+- Estimation directionnelle sur le proxy pour moduler Motion par image, avec plafond manuel et dose affichée en pause.
+- Export séquentiel sur les horodatages du suivi. Libération explicite des images décodées et contrôle des horodatages. Vérification visuelle par miniatures et nouvelles tentatives en mode secours.

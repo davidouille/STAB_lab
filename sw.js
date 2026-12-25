@@ -1,4 +1,4 @@
-const cache='stab-lab-v004'
+const cache='stab-lab-v005'
 self.oninstall=e=>e.waitUntil(caches.open(cache).then(c=>c.addAll(['./','index.html','engine.js','motion.js','detail.js','ui.js','loupe.js','manifest.json'].map(url=>new Request(url,{cache:'reload'})))).then(()=>self.skipWaiting()))
 self.onactivate=e=>e.waitUntil(self.clients.claim())
 self.onfetch=e=>{

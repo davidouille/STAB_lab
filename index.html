@@ -1,5 +1,5 @@
 <!doctype html><html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#202124"><link rel="manifest" href="manifest.json"><title>STAB Lab · v004</title>
+<meta name="theme-color" content="#202124"><link rel="manifest" href="manifest.json"><title>STAB Lab · v005</title>
 <style>
 *{box-sizing:border-box}body{background:#202124;color:#eee;font:14px system-ui;margin:0;color-scheme:dark;--blue:#344e68;--light:#99ceff}main{max-width:1100px;margin:auto;padding:12px 14px 30px}
 header,.row{display:flex;align-items:center;gap:8px;justify-content:space-between}
@@ -22,9 +22,11 @@ h2{font-size:11px;letter-spacing:1.6px;color:#bac0ca;margin:0;text-transform:upp
 [hidden]{display:none!important}
 @media(min-width:800px){article{display:grid;grid-template-columns:1fr 325px;gap:20px}main{padding:24px}header{margin-bottom:22px}}
 @media(max-width:799px){.stage{height:34dvh;min-height:165px}svg{max-height:12dvh}.panel{padding:12px}hr{margin:9px 0}header{margin-bottom:10px}label{min-height:32px}}
+.pages{display:flex;gap:4px;margin-bottom:8px}.pages button{flex:1;background:#444;color:white;border-color:#666;font-size:13px;min-height:32px;padding:7px 2px}.pages button.pageOpen{background:#344e68;box-shadow:inset 0 -2px white}
+#tag{pointer-events:none}#download{padding:8px 5px}#bottom{flex-wrap:wrap}
 </style>
 <main>
-<header><h1>STAB Lab <small>· v004</small></h1><button id="update">Mise à jour</button></header>
+<header><h1>STAB Lab <small>· v005</small></h1><button id="update">Mise à jour</button></header>
 <article><section>
 <div class="stage"><canvas id="view"></canvas><div id="empty">
 <svg viewBox="0 0 320 90" fill="none" stroke-width="2"><path stroke="#536579" d="M38 26V9H60M260 9H282V26M38 64V81H60M260 81H282V64H282"/>
@@ -34,27 +36,30 @@ h2{font-size:11px;letter-spacing:1.6px;color:#bac0ca;margin:0;text-transform:upp
 <input hidden type="file" id="file" accept="video/*,.mov,.webm,.mp4"><video playsinline muted preload="auto" style="position:absolute;width:2px;height:2px;opacity:.01;pointer-events:none" id="video"></video>
 <fieldset disabled id="transport"><div class="row"><button id="play" aria-label="Lecture ou pause">▶</button><input type="range" min="0" step=".001" value="0" id="seek" aria-label="Position"><span id="clock">0:00</span><button id="ab">Original</button></div></fieldset>
 <div class="row"><span id="info">MP4 · MOV · WebM</span><button hidden id="replace">Changer</button></div>
-<div id="trim" hidden>
-<label>Début<input id="start" type="range" min="0" step=".01"><output id="tin"></output></label>
-<label>Fin<input id="end" type="range" min="0" step=".01"><output id="tout"></output></label>
-<div class="row"><small id="span"></small><button id="analyse">Analyser</button></div></div>
 <button id="retry" hidden>Relancer la lecture</button>
 <progress hidden id="bar" max="1"></progress><div class="row"><span id="status" role="status">Choisis un passage avant d’analyser.</span><button hidden id="cancel">Annuler</button></div>
 </section>
-<section><div class="panel"><h2>Stabilisation</h2>
-<div class="row modes"><button id="lock">Lock</button><button id="smooth">Smooth</button></div>
-<div id="blend"></div><fieldset id="filters"></fieldset><small id="hint"></small>
+<section><nav class="pages" aria-label="Atelier">
+<button data-page="clip">Plan</button><button data-page="stab">Stab</button><button data-page="motion">Motion</button><button data-page="output">Export</button></nav>
+<div class="panel"><div id="clip"><h2>Passage</h2><small>Importe une vidéo puis ajuste les deux points de coupe.</small><div id="trim" hidden>
+<label>Début<input id="start" type="range" min="0" step=".01"><output id="tin"></output></label>
+<label>Fin<input id="end" type="range" min="0" step=".01"><output id="tout"></output></label>
+<div class="row"><small id="span"></small><button id="analyse">Analyser</button></div></div>
+</div>
+<div id="stab" hidden><h2>Lock + Smooth</h2><div id="blend"></div><fieldset id="filters"></fieldset><small id="hint"></small>
 <hr><div class="row"><h2>Correction par axe</h2><button id="reset" style="font-size:11px;padding:4px 7px">Réinitialiser</button></div>
 <div id="axes"></div><small>Zoom à 0 % pour garder le zoom filmé.</small>
-<hr><h2>Correction Motion</h2><small>Lecture sans Motion ni netteté. Mets en pause pour régler le détail.</small>
+<hr><div class="row"><label style="display:flex"><input type="checkbox" checked id="auto">Crop automatique</label><span id="factor">—</span></div></div>
+<div id="motion" hidden><h2>Correction Motion</h2>
+<label style="display:flex"><input type="checkbox" id="adaptive" style="width:18px">Dosage automatique</label>
+<small id="estimate"></small><br><small>Lecture sans Motion ni netteté. Mets en pause pour régler le détail.</small>
 <div id="inspection" hidden>
 <div class="row"><b id="state"></b><button id="magnify" aria-label="Modifier le grossissement"></button><button id="compare"></button></div>
 <canvas id="lens" width="576" height="320" style="position:static;width:100%;height:auto;touch-action:none;cursor:grab;border-radius:6px"></canvas>
 <small>Glisse pour explorer ou touche une zone dans la vidéo.</small></div>
 <div id="details"></div>
 <small>Direction estimée par le suivi. Réduis Motion si des halos apparaissent.</small>
-<hr><div class="row"><label style="display:flex"><input type="checkbox" checked id="auto">Crop automatique</label><span id="factor">—</span></div></div>
-<label style="display:flex"><input id="compat" type="checkbox" style="width:18px">Export de secours forcé</label><div class="row" id="bottom"><select id="scale" aria-label="Résolution export" style="font-size:16px;max-width:54%;padding:6px"><option value="1">Source ×1</option><option value="2">Upscale ×2</option></select><button disabled id="save">Exporter</button><a hidden id="download">Télécharger</a></div>
-<footer><span id="size"></span> Export MP4 ou WebM selon le navigateur. Privilégie un plan court en HD. Les images restent sur cet appareil.</footer>
+</div><div id="output" hidden><h2>Export vidéo</h2><label style="display:flex"><input id="compat" type="checkbox" style="width:18px">Export de secours forcé</label><div class="row" id="bottom"><select id="scale" aria-label="Résolution export" style="font-size:16px;max-width:54%;padding:6px"><option value="1">Source ×1</option><option value="2">Upscale ×2</option></select><button disabled id="save">Exporter</button><a hidden id="download">Télécharger</a></div>
+<footer><span id="size"></span> Export MP4 ou WebM selon le navigateur. Privilégie un plan court en HD. Les images restent sur cet appareil.</footer></div></div>
 </section></article></main>
 <script src="detail.js"></script><script src="motion.js"></script><script src="loupe.js"></script><script src="ui.js"></script></html>
