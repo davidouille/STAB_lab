@@ -179,7 +179,7 @@ function run(exporting,compat=false){
   stop()
   if(d.path){track=d;page('stab');$('ab').disabled=false;refresh();return}
   url=URL.createObjectURL(new Blob([d.buffer],{type:'video/'+d.ext}))
-  const link=$('download');link.href=url;link.download='STAB_v006.'+d.ext
+  const link=$('download');link.href=url;link.download='STAB_v007.'+d.ext
   link.hidden=false;$('save').hidden=true
   message((compat?'Secours · ':'')+'Export prêt · '+d.ext.toUpperCase()+' · '+(d.buffer.byteLength/1e6).toFixed(1)+' Mo')
  }
@@ -284,12 +284,12 @@ $('reset').onclick=()=>{$('scale').value=1;defaults.forEach((x,i)=>$('k'+i).valu
 refresh()
 if(!window.engineURL&&navigator.serviceWorker)navigator.serviceWorker.register('sw.js').catch(()=>{})
 $('update').onclick=async()=>{
- if(window.engineURL||location.protocol==='file:')return alert('Version autonome v006. Mise à jour manuelle.')
+ if(window.engineURL||location.protocol==='file:')return alert('Version autonome v007. Mise à jour manuelle.')
  try{
  const response=await fetch('manifest.json?t='+Date.now(),{cache:'no-store'})
  const version=(await response.json()).version
  if(!/^v\d+$/.test(version))throw Error()
- if(+version.slice(1)<=6)return alert('v006 à jour')
+ if(+version.slice(1)<=7)return alert('v007 à jour')
  if(confirm(version+' disponible. Le rechargement effacera le plan et le suivi en cours. Continuer ?')){
  const reg=await navigator.serviceWorker?.getRegistration()
  if(reg){navigator.serviceWorker.addEventListener('controllerchange',()=>location.reload(),{once:true});await reg.update();alert('Vérification lancée. Si nécessaire, ferme puis rouvre l’atelier.')}

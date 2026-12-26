@@ -110,7 +110,7 @@ export class Window7 {
     for(let x=0;x<W;x++){
      const k=y*W+x,grid=row+(x/scale|0),fx=x/scale-(x/scale|0)
      const value=mid.l[k]
-     let sum=0,weight=0
+     let sum=0,weight=0,squares=0
      for(const f of fields){
       const conf=interp(f.weight,grid,nx,fx,fy)
       if(conf<.02)continue
@@ -119,9 +119,23 @@ export class Window7 {
       const a=u|0,b=v|0
       const diff=interp(f.l,b*W+a,W,u-a,v-b)-value
       const w=f.q*conf/(1+(diff/38)**2)
-      weight+=w;sum+=diff*w
+      weight+=w;sum+=diff*w;squares+=diff*diff*w
      }
-     const change=amount*sum/Math.max(1.1,weight)
+     if(!weight)continue
+     // Discount incompatible references even if their average looks plausible.
+     const variance=Math.max(0,squares/weight-(sum/weight)**2)
+     let change=amount*sum/Math.max(1.1,weight)/(1+variance/400)
+     // Keep at least 75% of a narrow ridge or valley relative to its source flanks.
+     if(x>=2&&y>=2&&x<W-2&&y<H-2){
+      const l=mid.l
+      for(const r of [1,W,2,2*W]){
+       const a=value-l[k-r],b=value-l[k+r]
+       if(a*change<0&&b*change<0&&Math.min(Math.abs(a),Math.abs(b))>=5){
+        const limit=.25*Math.min(Math.abs(a),Math.abs(b))
+        change=Math.max(-limit,Math.min(limit,change))
+       }
+      }
+     }
      p[4*k]+=change;p[4*k+1]+=change;p[4*k+2]+=change
     }
    }

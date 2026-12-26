@@ -1,4 +1,4 @@
-STAB Lab · v006
+STAB Lab · v007
 Décompresser à la racine d’un dépôt GitHub Pages et servir sous HTTPS.
 Importer un seul plan court et texturé. Ajuster Début et Fin, puis toucher Analyser. Si aucune image ne se charge après 8 secondes, toucher Relancer la lecture.
 Smooth conserve la trajectoire. Temporel à 100 % ajuste une parabole par axe sur tout le plan, à cadence supposée régulière. Smooth règle le lissage du mouvement qui reste après Lock.
@@ -17,3 +17,4 @@ Export — choisir ×1 pour le premier essai. ×2 est une interpolation après f
 
 Fusion 7 — Pour un premier test, choisir Fusion 7 à 100 %, Motion et Netteté à 0 %. En pause, toucher Calculer l’aperçu pour inclure les voisines dans la loupe. Avant et Après permettent de comparer les filtres sur la même image. Changer la position temporelle ou les réglages invalide le calcul. Pendant la lecture, la stabilisation seule reste visible.
 Le moteur estime le flou relatif sur les images d’analyse. À l’export et dans l’aperçu calculé, il combine la luminance de chaque image avec celle de trois voisines originales de chaque côté au maximum, dans les limites du passage. La confiance dans le recalage et la netteté des voisines réduisent le dosage si nécessaire. Ce traitement demande plus de temps et de mémoire. En cas de difficulté, commencer en ×1 sur un extrait court. Fusion 7 à 0 % désactive le traitement. Aucun changement à Lock, Smooth ou Temporel.
+v007 · La qualité accrue de l’export direct peut augmenter le poids du fichier. Fusion 7 protège les traits fins et réduit les corrections quand les références divergent.

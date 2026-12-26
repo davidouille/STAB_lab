@@ -2,7 +2,7 @@ import {Window7,clarity,coefficients} from './temporal.js'
 import {measure,dosage} from './measure.js'
 import '../detail.js'
 import j from 'jsfeat'
-import {Input,BlobSource,ALL_FORMATS,VideoSampleSink,canEncodeVideo,CanvasSource,CanvasSink,Conversion,Output,BufferTarget,Mp4OutputFormat,WebMOutputFormat,QUALITY_HIGH} from 'mediabunny'
+import {Input,BlobSource,ALL_FORMATS,VideoSampleSink,canEncodeVideo,CanvasSource,CanvasSink,Conversion,Output,BufferTarget,Mp4OutputFormat,WebMOutputFormat,QUALITY_VERY_HIGH} from 'mediabunny'
 
 // Similarity fit in centred proxy pixels. Reject independently moving features.
 function fit(points){
@@ -163,10 +163,10 @@ async function render(input,track,W,H,frames){
  const audio=await input.getPrimaryAudioTrack()
  for(const ext of ['mp4','webm']){
   const codec=ext==='mp4'?'avc':'vp9'
-  if(!await canEncodeVideo(codec,{width:W*scale,height:H*scale,quality:QUALITY_HIGH}))continue
+  if(!await canEncodeVideo(codec,{width:W*scale,height:H*scale,quality:QUALITY_VERY_HIGH}))continue
   const target=new BufferTarget()
   const output=new Output({target,format:ext==='mp4'?new Mp4OutputFormat():new WebMOutputFormat()})
-  const source=new CanvasSource(large||canvas,{codec,bitrate:QUALITY_HIGH})
+  const source=new CanvasSource(large||canvas,{codec,bitrate:QUALITY_VERY_HIGH})
   output.addVideoTrack(source)
   const sound=audio?await Conversion.init({input,output,composable:true,tracks:'primary',trim:{start,end},video:{discard:true}}):null
   if(sound&&(!sound.isValid||!sound.utilizedTracks.includes(audio)))continue
