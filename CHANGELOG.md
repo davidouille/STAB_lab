@@ -1,4 +1,2 @@
-# STAB Lab v005
-- Onglets Plan, Stab, Motion et Export. Réglages Lock et Smooth simultanés.
-- Estimation directionnelle sur le proxy pour moduler Motion par image, avec plafond manuel et dose affichée en pause.
-- Export séquentiel sur les horodatages du suivi. Libération explicite des images décodées et contrôle des horodatages. Vérification visuelle par miniatures et nouvelles tentatives en mode secours.
+# STAB Lab v006
+Fusion 7 dans Motion, avec estimation relative du flou et aperçu sur demande. Recalage local bidirectionnel sur grille, fusion de luminance et protection des zones mal alignées. Export standard et de secours. La fusion précède les filtres directionnel et de netteté. Lecture sans filtres de détail.

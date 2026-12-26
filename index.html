@@ -1,5 +1,5 @@
 <!doctype html><html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#202124"><link rel="manifest" href="manifest.json"><title>STAB Lab · v005</title>
+<meta name="theme-color" content="#202124"><link rel="manifest" href="manifest.json"><title>STAB Lab · v006</title>
 <style>
 *{box-sizing:border-box}body{background:#202124;color:#eee;font:14px system-ui;margin:0;color-scheme:dark;--blue:#344e68;--light:#99ceff}main{max-width:1100px;margin:auto;padding:12px 14px 30px}
 header,.row{display:flex;align-items:center;gap:8px;justify-content:space-between}
@@ -26,7 +26,7 @@ h2{font-size:11px;letter-spacing:1.6px;color:#bac0ca;margin:0;text-transform:upp
 #tag{pointer-events:none}#download{padding:8px 5px}#bottom{flex-wrap:wrap}
 </style>
 <main>
-<header><h1>STAB Lab <small>· v005</small></h1><button id="update">Mise à jour</button></header>
+<header><h1>STAB Lab <small>· v006</small></h1><button id="update">Mise à jour</button></header>
 <article><section>
 <div class="stage"><canvas id="view"></canvas><div id="empty">
 <svg viewBox="0 0 320 90" fill="none" stroke-width="2"><path stroke="#536579" d="M38 26V9H60M260 9H282V26M38 64V81H60M260 81H282V64H282"/>
@@ -51,14 +51,16 @@ h2{font-size:11px;letter-spacing:1.6px;color:#bac0ca;margin:0;text-transform:upp
 <div id="axes"></div><small>Zoom à 0 % pour garder le zoom filmé.</small>
 <hr><div class="row"><label style="display:flex"><input type="checkbox" checked id="auto">Crop automatique</label><span id="factor">—</span></div></div>
 <div id="motion" hidden><h2>Correction Motion</h2>
-<label style="display:flex"><input type="checkbox" id="adaptive" style="width:18px">Dosage automatique</label>
-<small id="estimate"></small><br><small>Lecture sans Motion ni netteté. Mets en pause pour régler le détail.</small>
+<div id="seven"></div><small id="need">Fusion de trois images avant et trois après, selon leur netteté.</small>
+<div class="row"><button disabled id="still">Calculer l’aperçu</button><small id="stillMsg">En pause après analyse</small></div>
+<hr><label style="display:flex"><input type="checkbox" id="adaptive" style="width:18px">Motion directionnel auto</label>
+<small id="estimate"></small><br><small>Lecture sans filtres. L’aperçu calculé inclut la fusion.</small>
 <div id="inspection" hidden>
 <div class="row"><b id="state"></b><button id="magnify" aria-label="Modifier le grossissement"></button><button id="compare"></button></div>
 <canvas id="lens" width="576" height="320" style="position:static;width:100%;height:auto;touch-action:none;cursor:grab;border-radius:6px"></canvas>
 <small>Glisse pour explorer ou touche une zone dans la vidéo.</small></div>
 <div id="details"></div>
-<small>Direction estimée par le suivi. Réduis Motion si des halos apparaissent.</small>
+<small>Pour isoler la fusion, mets Motion et Netteté à 0 %.</small>
 </div><div id="output" hidden><h2>Export vidéo</h2><label style="display:flex"><input id="compat" type="checkbox" style="width:18px">Export de secours forcé</label><div class="row" id="bottom"><select id="scale" aria-label="Résolution export" style="font-size:16px;max-width:54%;padding:6px"><option value="1">Source ×1</option><option value="2">Upscale ×2</option></select><button disabled id="save">Exporter</button><a hidden id="download">Télécharger</a></div>
 <footer><span id="size"></span> Export MP4 ou WebM selon le navigateur. Privilégie un plan court en HD. Les images restent sur cet appareil.</footer></div></div>
 </section></article></main>

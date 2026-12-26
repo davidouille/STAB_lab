@@ -16,8 +16,9 @@ function preview(i){
  tc.setTransform(a,b,-b,a,W/2+x-ox,H/2+y-oy)
  tc.drawImage(v,-W/2,-H/2,W,H)
  const [u,r,c,d]=flow,X=ox+tw/2-W/2,Y=oy+th/2-H/2
- if(!before)enhance(tc,tw,th,1,[u+c*X-d*Y,r+d*X+c*Y,c,d],$('k7').value/100*frames[i][6],$('k8').value/100)
- lc.drawImage(tile,left-ox,top-oy,w,h,0,0,lens.width,lens.height)
+ if(!before&&!snapshot)enhance(tc,tw,th,1,[u+c*X-d*Y,r+d*X+c*Y,c,d],$('k7').value/100*frames[i][6],$('k8').value/100)
+ if(!before&&snapshot)lc.drawImage(snapshot,left,top,w,h,0,0,lens.width,lens.height)
+ else lc.drawImage(tile,left-ox,top-oy,w,h,0,0,lens.width,lens.height)
  $('magnify').textContent='×'+(W/w).toFixed(1)
  $('compare').textContent=before?'Afficher après':'Afficher avant'
  $('state').textContent=before?'Avant':'Après'

@@ -2,7 +2,7 @@ const $=id=>document.getElementById(id),v=$('video'),cv=$('view'),g=cv.getContex
 let prefs={}
 try{prefs=JSON.parse(localStorage.getItem('stab001')||'{}')}catch{}
 let raw=false,file,worker,track,frames,url,busy=false
-const knobs=['Temporel','Smooth','Horizontal','Vertical','Rotation','Zoom','Lock','Motion','Netteté'],defaults=[55,100,100,100,100,0,0,0,0]
+const knobs=['Temporel','Smooth','Horizontal','Vertical','Rotation','Zoom','Lock','Motion','Netteté','Fusion 7'],defaults=[55,100,100,100,100,0,0,0,0,100]
 if(prefs.lock===false&&prefs.values)prefs.values[6]=0
 $('adaptive').checked=prefs.adaptive??true
 $('adaptive').onchange=refresh
@@ -20,7 +20,7 @@ page('clip')
 knobs.forEach((name,i)=>{
  const label=document.createElement('label')
  label.innerHTML=name+'<input type="range" id="k'+i+'" value="'+(prefs.values?.[i]??defaults[i])+'"><output></output>'
- $(i<2?'filters':i<6?'axes':i===6?'blend':'details').append(label)
+ $(i<2?'filters':i<6?'axes':i===6?'blend':i===9?'seven':'details').append(label)
  $('k'+i).oninput=refresh
 })
 $('auto').checked=prefs.auto??true
@@ -37,7 +37,36 @@ cv.onclick=e=>{
  draw()
 }
 let exportingNow=false,restoreTime,seekHandler
+let snapshot=null,stillWorker=null,stillTimer,frameIndex=0
+function discardStill(){
+ clearTimeout(stillTimer)
+ stillWorker?.terminate();stillWorker=null
+ snapshot?.close();snapshot=null
+ $('stillMsg').textContent='Loupe sans fusion'
+ $('still').disabled=!frames||busy||!v.paused
+}
+$('still').onclick=()=>{
+ if(!frames||busy||!v.paused||v.seeking)return
+ discardStill()
+ raw=false;before=false;$('ab').textContent='Original'
+ $('still').disabled=true;$('stillMsg').textContent='Calcul…'
+ const task=stillWorker=new Worker(window.engineURL||'engine.js')
+ const fail=()=>{if(task===stillWorker){discardStill();$('stillMsg').textContent='Aperçu indisponible'}}
+ stillTimer=setTimeout(fail,45000)
+ task.onerror=fail
+ task.onmessage=({data})=>{
+  if(task!==stillWorker)return
+  if(!data.still)return fail()
+  clearTimeout(stillTimer);snapshot=data.still;task.terminate();stillWorker=null
+  $('stillMsg').textContent='Aperçu calculé'
+  draw()
+ }
+ task.postMessage({file,start,end,previewIndex:frameIndex,frames,amount:$('k9').value/100,scale:1,motion:$('k7').value/100,sharp:$('k8').value/100})
+}
+v.addEventListener('seeking',discardStill)
+v.addEventListener('play',discardStill)
 function refresh(){
+ discardStill()
  clearResult()
  const values=knobs.map((_,i)=>{
   const el=$('k'+i)
@@ -57,7 +86,7 @@ function refresh(){
  let [time,power,...axes]=values.slice(0,6).map(x=>x/100)
  let out=correction(path,W,H,true,time,power,axes,auto,values[6]/100)
  frames=out.frames
- if(frames)frames.forEach((f,i)=>f.push(velocity(path,i,f),$('adaptive').checked?track.blur[i]:1))
+ if(frames)frames.forEach((f,i)=>f.push(velocity(path,i,f),$('adaptive').checked?track.blur[i]:1,track.need[i]))
  $('save').disabled=!frames||busy
  $('factor').textContent=frames?'× '+out.crop.toFixed(2):'Impossible'
  message(!frames?'Le centre sort du cadre. Réduis la correction ou diminue Lock.':
@@ -65,6 +94,7 @@ function refresh(){
  draw()
 }
 function draw(time=v.currentTime){
+ $('still').disabled=!!stillWorker||!frames||busy||!v.paused||v.seeking
  $('inspection').hidden=exportingNow||!frames||raw||!v.paused||v.seeking
  if(v.readyState<2||exportingNow)return
  let w=cv.width,h=cv.height
@@ -72,6 +102,8 @@ function draw(time=v.currentTime){
  if(frames&&!raw){
   let l=0,r=frames.length-1
   while(l<r){let m=(l+r)>>1;if(frames[m+1][0]<=time+.0001)l=m+1;else r=m}
+  frameIndex=l
+  $('need').textContent='Flou estimé '+Math.round(100*frames[l][7])+' % · plafond de fusion '+Math.round(frames[l][7]*$('k9').value)+' %'
   let [,a,b,x,y]=frames[l]
   g.setTransform(a,b,-b,a,w/2+x*w/track.W,h/2+y*h/track.H)
   g.drawImage(v,-w/2,-h/2,w,h)
@@ -96,9 +128,10 @@ function stop(){
  worker?.terminate();worker=null;busy=false
  $('bar').hidden=$('cancel').hidden=true
  $('compat').disabled=false;$('scale').disabled=false;document.querySelector('.panel').inert=false
- $('replace').disabled=false;$('save').disabled=!frames
+ $('replace').disabled=false;$('save').disabled=!frames;$('still').disabled=!frames||!v.paused
 }
 function run(exporting,compat=false){
+ discardStill()
  exportingNow=exporting
  if(exporting){
   $('transport').inert=true;$('inspection').hidden=true
@@ -146,11 +179,11 @@ function run(exporting,compat=false){
   stop()
   if(d.path){track=d;page('stab');$('ab').disabled=false;refresh();return}
   url=URL.createObjectURL(new Blob([d.buffer],{type:'video/'+d.ext}))
-  const link=$('download');link.href=url;link.download='STAB_v005.'+d.ext
+  const link=$('download');link.href=url;link.download='STAB_v006.'+d.ext
   link.hidden=false;$('save').hidden=true
   message((compat?'Secours · ':'')+'Export prêt · '+d.ext.toUpperCase()+' · '+(d.buffer.byteLength/1e6).toFixed(1)+' Mo')
  }
- worker.postMessage({file,compat,start,end,prints:compat?track.prints:null,scale:+$('scale').value,motion:$('k7').value/100,sharp:$('k8').value/100,frames:exporting?frames:null})
+ worker.postMessage({file,amount:exporting?+$('k9').value/100:0,compat,start,end,prints:compat?track.prints:null,scale:+$('scale').value,motion:$('k7').value/100,sharp:$('k8').value/100,frames:exporting?frames:null})
  }catch(e){fail(e.message)}
 }
 let start=0,end=0,opening=false,watch,openingTimer,ready=false
@@ -251,12 +284,12 @@ $('reset').onclick=()=>{$('scale').value=1;defaults.forEach((x,i)=>$('k'+i).valu
 refresh()
 if(!window.engineURL&&navigator.serviceWorker)navigator.serviceWorker.register('sw.js').catch(()=>{})
 $('update').onclick=async()=>{
- if(window.engineURL||location.protocol==='file:')return alert('Version autonome v005. Mise à jour manuelle.')
+ if(window.engineURL||location.protocol==='file:')return alert('Version autonome v006. Mise à jour manuelle.')
  try{
  const response=await fetch('manifest.json?t='+Date.now(),{cache:'no-store'})
  const version=(await response.json()).version
  if(!/^v\d+$/.test(version))throw Error()
- if(+version.slice(1)<=5)return alert('v005 à jour')
+ if(+version.slice(1)<=6)return alert('v006 à jour')
  if(confirm(version+' disponible. Le rechargement effacera le plan et le suivi en cours. Continuer ?')){
  const reg=await navigator.serviceWorker?.getRegistration()
  if(reg){navigator.serviceWorker.addEventListener('controllerchange',()=>location.reload(),{once:true});await reg.update();alert('Vérification lancée. Si nécessaire, ferme puis rouvre l’atelier.')}

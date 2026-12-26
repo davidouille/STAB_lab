@@ -1,3 +1,4 @@
+import {Window7,clarity,coefficients} from './temporal.js'
 import {measure,dosage} from './measure.js'
 import '../detail.js'
 import j from 'jsfeat'
@@ -38,12 +39,13 @@ async function analyse(input,track,W,H){
  const src=new Float32Array(480),dst=new Float32Array(480),ok=new Uint8Array(240)
  const duration=await input.computeDuration()
  j.fast_corners.set_threshold(13)
- const stats=[],signatures=[]
+ const stats=[],signatures=[],focus=[]
  for await(let {canvas,timestamp} of sink.canvases(start,end)){
   signatures.push(fingerprint(canvas))
   let direction=null
   let data=canvas.getContext('2d').getImageData(0,0,w,h).data
   j.imgproc.grayscale(data,w,h,next.data[0])
+  focus.push(clarity(next.data[0].data,w,h))
   next.build(next.data[0],true)
   if(path.length){
    let count=j.fast_corners.detect(prev.data[0],corners,10)
@@ -73,7 +75,7 @@ async function analyse(input,track,W,H){
  }
  if(path.length<2||lost===path.length-1)throw Error('Suivi impossible. Essaie un plan plus texturé.')
  stats[0]=stats[1]
- postMessage({path,lost,W,H,blur:dosage(stats),prints:signatures})
+ postMessage({path,lost,W,H,need:coefficients(focus,path),blur:dosage(stats),prints:signatures})
 }
 // Compare tiny luma thumbnails with neighbouring frames after a native seek.
 // Remove the mean to tolerate modest differences in colour conversion.
@@ -109,27 +111,13 @@ async function nativeFrame(j,t,next,frames){
  }
  throw Error('Image '+(j+1)+' non synchronisée après trois lectures.')
 }
-async function render(input,track,W,H,frames){
- if(scale===2&&W*H*4>4096*2160)throw Error('Export ×2 limité à la 4K. Choisis ×1.')
- const canvas=new OffscreenCanvas(W,H),ctx=canvas.getContext('2d',{willReadFrequently:!!(motion||sharp)})
- const large=scale===2?new OffscreenCanvas(W*2,H*2):null
- const up=large?.getContext('2d')
- if(up)up.imageSmoothingQuality='high'
- const audio=await input.getPrimaryAudioTrack()
- for(const ext of ['mp4','webm']){
-  const codec=ext==='mp4'?'avc':'vp9'
-  if(!await canEncodeVideo(codec,{width:W*scale,height:H*scale,quality:QUALITY_HIGH}))continue
-  const target=new BufferTarget()
-  const output=new Output({target,format:ext==='mp4'?new Mp4OutputFormat():new WebMOutputFormat()})
-  const source=new CanvasSource(large||canvas,{codec,bitrate:QUALITY_HIGH})
-  output.addVideoTrack(source)
-  const sound=audio?await Conversion.init({input,output,composable:true,tracks:'primary',trim:{start,end},video:{discard:true}}):null
-  if(sound&&(!sound.isValid||!sound.utilizedTracks.includes(audio)))continue
-  await output.start()
-  async function write(){
-   const samples=compat?null:new VideoSampleSink(track).samples(start,end)
-   try{
-    for(let i=0;i<frames.length;i++){
+async function processFrames(track,W,H,frames,canvas,ctx,consume){
+ const window=amount?new Window7(W,H,amount):null
+ const first=previewIndex==null?0:previewIndex,last=previewIndex==null?frames.length-1:first
+ const pre=Math.max(0,first-(window?3:0)),post=Math.min(frames.length-1,last+(window?3:0))
+ const samples=compat?null:new VideoSampleSink(track).samples(Math.max(start,frames[pre][0]+.000001),Math.min(end,frames[post+1]?.[0]??end))
+ try{
+    async function load(i){
      const [ts,a,b,x,y,flow,gain]=frames[i]
      const t=i===0?start:ts,next=Math.min(end,frames[i+1]?.[0]??end)
      if(next<=t)throw Error('Horodatage invalide à l’image '+(i+1))
@@ -148,12 +136,49 @@ async function render(input,track,W,H,frames){
        }finally{value.close()}
       }catch(e){throw Error('Lecture source '+(i+1)+' · '+e.message)}
      }
-     globalThis.enhance(ctx,W,H,1,flow,motion*gain,sharp)
+     if(window)window.push(i,ctx.getImageData(0,0,W,H),frames[i][7])
+    }
+    let cursor=pre
+    for(let i=first;i<=last;i++){
+     while(cursor<=Math.min(post,i+(window?3:0)))await load(cursor++)
+     if(window)ctx.putImageData(window.render(i),0,0)
+     globalThis.enhance(ctx,W,H,1,frames[i][5],motion*frames[i][6],sharp)
+     const t=i===0?start:frames[i][0],next=Math.min(end,frames[i+1]?.[0]??end)
+     await consume(i,t,next)
+    }
+ }finally{await samples?.return()}
+}
+async function render(input,track,W,H,frames){
+ if(scale===2&&W*H*4>4096*2160)throw Error('Export ×2 limité à la 4K. Choisis ×1.')
+ const canvas=new OffscreenCanvas(W,H),ctx=canvas.getContext('2d',{willReadFrequently:!!(motion||sharp||amount)})
+ if(previewIndex!=null){
+  return processFrames(track,W,H,frames,canvas,ctx,async()=>{
+   const still=canvas.transferToImageBitmap()
+   postMessage({still},[still])
+  })
+ }
+ const large=scale===2?new OffscreenCanvas(W*2,H*2):null
+ const up=large?.getContext('2d')
+ if(up)up.imageSmoothingQuality='high'
+ const audio=await input.getPrimaryAudioTrack()
+ for(const ext of ['mp4','webm']){
+  const codec=ext==='mp4'?'avc':'vp9'
+  if(!await canEncodeVideo(codec,{width:W*scale,height:H*scale,quality:QUALITY_HIGH}))continue
+  const target=new BufferTarget()
+  const output=new Output({target,format:ext==='mp4'?new Mp4OutputFormat():new WebMOutputFormat()})
+  const source=new CanvasSource(large||canvas,{codec,bitrate:QUALITY_HIGH})
+  output.addVideoTrack(source)
+  const sound=audio?await Conversion.init({input,output,composable:true,tracks:'primary',trim:{start,end},video:{discard:true}}):null
+  if(sound&&(!sound.isValid||!sound.utilizedTracks.includes(audio)))continue
+  await output.start()
+  async function write(){
+   try{
+    await processFrames(track,W,H,frames,canvas,ctx,async(i,t,next)=>{
      if(up)up.drawImage(canvas,0,0,W*2,H*2)
      try{await source.add(t-start,next-t)}catch(e){throw Error('Encodage '+(i+1)+' · '+e.message)}
      postMessage({progress:(i+1)/frames.length})
-    }
-   }finally{await samples?.return();source.close()}
+    })
+   }finally{source.close()}
   }
   await Promise.all([write(),sound?.execute().catch(e=>{throw Error('Audio · '+e.message)})])
   await output.finalize()
@@ -161,9 +186,10 @@ async function render(input,track,W,H,frames){
  }
  throw Error('Encodage vidéo ou audio indisponible dans ce navigateur.')
 }
-let start,end,scale,motion,sharp,compat,deliver,prints
+let amount,previewIndex,start,end,scale,motion,sharp,compat,deliver,prints
 onmessage=async({data})=>{
  if(data.bitmap){deliver(data.bitmap);return}
+ amount=data.amount||0;previewIndex=data.previewIndex
  compat=data.compat;prints=data.prints
  const {file,frames}=data;start=data.start;end=data.end;({scale,motion,sharp}=data)
  try{
